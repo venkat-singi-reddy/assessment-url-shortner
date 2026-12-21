@@ -1,0 +1,9 @@
+target/
+data/
+runs/
+node_modules/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.env
