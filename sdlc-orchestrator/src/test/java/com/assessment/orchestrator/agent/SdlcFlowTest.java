@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.assessment.orchestrator.agent.Artifacts.CodebaseReport;
 import com.assessment.orchestrator.agent.Artifacts.Impact;
 import com.assessment.orchestrator.agent.Artifacts.Integration;
+import com.assessment.orchestrator.agent.Artifacts.Release;
 import com.assessment.orchestrator.agent.Artifacts.TestReport;
 import com.assessment.orchestrator.agent.Artifacts.WorkPlan;
 import com.assessment.orchestrator.engine.Agent;
@@ -103,6 +104,20 @@ class SdlcFlowTest {
     void aRequirementNobodyPreparedStopsWithAnExplanation() {
         assertThat(run("Translate the page into French", "tester")).isEqualTo(RunStatus.STOPPED);
         assertThat(state.statusReason).contains("--author claude");
+    }
+
+    @Test
+    void reportsCommandsThatApplyAndUndoThePatchWhereverTheDirectoriesAre() throws Exception {
+        Shell.mustRun(temporary, "git", "init", "-q");
+        String before = new SourceTree(source).fingerprint();
+        run("Let API clients shorten many URLs with one call", "tester");
+        Release release = state.lastOutput(StageIds.RELEASE, Release.class);
+
+        Shell.mustRun(temporary, release.applyWith().split(" "));
+        assertThat(source.resolve("docs/bulk-create.md")).exists();
+
+        Shell.mustRun(temporary, release.undoWith().split(" "));
+        assertThat(new SourceTree(source).fingerprint()).isEqualTo(before);
     }
 
     @Test

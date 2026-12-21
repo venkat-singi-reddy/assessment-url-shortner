@@ -54,16 +54,35 @@ public final class ReleaseManager {
     }
 
     /** Writes the patch for a person to apply. The orchestrator itself never touches the repository. */
-    public static Release release(StageContext context, Integrator integrator, Path runDirectory)
-            throws IOException, InterruptedException {
+    public static Release release(StageContext context, Integrator integrator, SourceTree source,
+                                  Path runDirectory) throws IOException, InterruptedException {
         String patch = integrator.patch();
         String hash = Json.sha256(patch);
         if (!hash.equals(context.output(StageIds.INTEGRATION, Integration.class).patchHash())) {
             throw new IllegalStateException("The workspace changed after it was tested and approved");
         }
         Files.writeString(runDirectory.resolve("change.patch"), patch);
-        String patchFile = "runs/" + runDirectory.getFileName() + "/change.patch";
-        return new Release(patchFile, hash, "git apply --directory=url-shortener " + patchFile,
-                "git apply --reverse --directory=url-shortener " + patchFile);
+        Path repository = repositoryOf(source.root());
+        String patchFile = quoted(runDirectory.startsWith(repository)
+                ? repository.relativize(runDirectory.resolve("change.patch")) : runDirectory.resolve("change.patch"));
+        String directory = source.root().equals(repository)
+                ? "" : "--directory=" + quoted(repository.relativize(source.root())) + " ";
+        return new Release(patchFile, hash, "git apply " + directory + patchFile,
+                "git apply --reverse " + directory + patchFile);
+    }
+
+    /** The commands are meant to be run from here. Without a repository, that is the project itself. */
+    private static Path repositoryOf(Path project) {
+        for (Path directory = project; directory != null; directory = directory.getParent()) {
+            if (Files.exists(directory.resolve(".git"))) {
+                return directory;
+            }
+        }
+        return project;
+    }
+
+    private static String quoted(Path path) {
+        String text = path.toString().replace('\\', '/');
+        return text.contains(" ") ? '"' + text + '"' : text;
     }
 }

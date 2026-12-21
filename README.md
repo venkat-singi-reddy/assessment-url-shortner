@@ -91,7 +91,7 @@ This mode is tested against a local stand-in for the API, not yet against the re
 
 ## Tests
 
-`mvn verify` runs all 99 tests: 42 for the service (96% line coverage, report in `url-shortener/target/site/jacoco`) and 57 for the orchestrator.
+`mvn verify` runs all 100 tests: 42 for the service (96% line coverage, report in `url-shortener/target/site/jacoco`) and 58 for the orchestrator.
 
 ### Browser test
 

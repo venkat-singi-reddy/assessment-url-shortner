@@ -107,7 +107,8 @@ public final class SdlcPlanner implements Engine.Planner {
                 .rollbackTo(taskStages));
         stages.add(approval(StageIds.RELEASE_APPROVAL, StageIds.INTEGRATION, StageIds.READINESS));
         stages.add(agent(StageIds.RELEASE, Set.of(StageIds.RELEASE_APPROVAL, StageIds.INTEGRATION),
-                Agent.of("release-manager", context -> ReleaseManager.release(context, integrator, runDirectory)))
+                Agent.of("release-manager", context -> ReleaseManager.release(context, integrator, source,
+                        runDirectory)))
                 .entry((context, none) -> context.has(StageIds.RELEASE_APPROVAL)
                         ? Optional.empty() : Optional.of("no release approval")));
         return stages;

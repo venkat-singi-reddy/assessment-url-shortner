@@ -118,7 +118,7 @@ The saved runs are demonstrations. "demo-reviewer" is not a real reviewer: appro
 | API | The whole service over HTTP calls with an in-memory H2 database | 15 |
 | Browser | Every action of the index page in Chromium ([script](e2e/index-page.cjs)) | 1 script |
 | Engine and governance | Each control from section 4, with small fake agents | 39 |
-| Agents and command line | Real agents on a copy of the real service; only the Maven run is replaced | 18 |
+| Agents and command line | Real agents on a copy of the real service; only the Maven run is replaced | 19 |
 | End to end | The three scenarios with the real Maven run | 3 runs |
 
 ### Trade-offs
