@@ -1,0 +1,15 @@
+flowchart LR
+  Person["Person"] -->|"run, answer, approve,<br/>reject, stop, resume"| CLI["cli.Main"]
+  CLI --> ENG["engine.Engine<br/>schedules, retries, rolls back, stops"]
+  ENG -->|"asks after every stage"| PLN["agent.SdlcPlanner<br/>results so far → graph"]
+  ENG --> AG["Agents<br/>read context, return an artifact"]
+  AG --> AUT["Authors<br/>PlaybookAuthor or ClaudeAuthor"]
+  AG --> POL["governance.ChangePolicy"]
+  AG --> WS[("Workspace<br/>throw-away copy")]
+  SRC[("url-shortener<br/>read only")] --> WS
+  ENG --> ST[("state.json<br/>resume after a crash")]
+  ENG --> AUD[("audit.jsonl<br/>hash chain")]
+  AUD --> MET["Metrics"]
+  CLI --> REP["report.md"]
+  WS --> PAT["change.patch"]
+  PAT -->|"a person applies it"| SRC

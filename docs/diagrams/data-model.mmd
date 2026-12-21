@@ -1,0 +1,17 @@
+erDiagram
+  SHORT_LINK ||--o{ CLICK_EVENT : "has, deleted together"
+  SHORT_LINK {
+    bigint id PK
+    varchar code UK "4 to 32 characters"
+    varchar original_url "up to 2048 characters"
+    timestamp created_at
+    timestamp updated_at
+    timestamp expires_at "null means never"
+    bigint version "detects conflicting edits"
+  }
+  CLICK_EVENT {
+    bigint id PK
+    bigint link_id FK
+    timestamp clicked_at
+    varchar referrer_host "host only, null means direct"
+  }

@@ -1,0 +1,49 @@
+package com.assessment.urlshortener.link;
+
+import com.assessment.urlshortener.web.InvalidLinkException;
+import java.net.URI;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/** Host names from {@code app.blocked-hosts}. Blocking a host also blocks its subdomains. */
+@Component
+public class BlockedHosts {
+
+    private final Set<String> blocked;
+
+    public BlockedHosts(@Value("${app.blocked-hosts:}") Set<String> hosts) {
+        this.blocked = hosts.stream().map(host -> host.strip().toLowerCase(Locale.ROOT))
+                .filter(host -> !host.isEmpty()).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Ignores anything that is not a URL with a host name, which {@link UrlPolicy} reports. */
+    public void requireAllowed(String url) {
+        String host = hostOf(url);
+        while (host != null) {
+            if (blocked.contains(host)) {
+                throw new InvalidLinkException("url", "leads to a blocked site");
+            }
+            int dot = host.indexOf('.');
+            host = dot < 0 ? null : host.substring(dot + 1);
+        }
+    }
+
+    private static String hostOf(String url) {
+        if (url == null) {
+            return null;
+        }
+        try {
+            String host = URI.create(url.strip()).getHost();
+            if (host == null) {
+                return null;
+            }
+            // "evil.example." is the same host as "evil.example"
+            return host.toLowerCase(Locale.ROOT).replaceAll("\\.$", "");
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+}

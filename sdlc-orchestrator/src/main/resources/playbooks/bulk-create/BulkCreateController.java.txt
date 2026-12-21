@@ -1,0 +1,36 @@
+package com.assessment.urlshortener.link;
+
+import com.assessment.urlshortener.web.InvalidLinkException;
+import com.assessment.urlshortener.web.PublicUrl;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class BulkCreateController {
+
+    private final LinkService links;
+    private final PublicUrl publicUrl;
+
+    public BulkCreateController(LinkService links, PublicUrl publicUrl) {
+        this.links = links;
+        this.publicUrl = publicUrl;
+    }
+
+    /** Results are in request order. An invalid URL is reported and does not stop the others. */
+    @PostMapping("/api/v1/links/bulk")
+    public List<BulkCreateResult> create(@Valid @RequestBody BulkCreateRequest request) {
+        return request.urls().stream().map(this::createOne).toList();
+    }
+
+    private BulkCreateResult createOne(String url) {
+        try {
+            ShortLink link = links.create(url, null, null, publicUrl.base());
+            return new BulkCreateResult(url, publicUrl.shortUrl(link.getCode()), null);
+        } catch (InvalidLinkException e) {
+            return new BulkCreateResult(url, null, e.getMessage());
+        }
+    }
+}

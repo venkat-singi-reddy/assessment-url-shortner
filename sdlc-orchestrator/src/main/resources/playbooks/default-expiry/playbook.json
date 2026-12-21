@@ -1,0 +1,43 @@
+{
+  "id": "default-expiry",
+  "kind": "ambiguous",
+  "goal": "Give every new link without an expiry date a default lifetime",
+  "keywords": [["default", "expir"], ["default", "lifetime"], ["expire", "automatically"]],
+  "startingPoints": ["LinkController"],
+  "acceptanceCriteria": [
+    {"text": "A link without an expiry date gets the default lifetime", "test": "DefaultLifetimeTest.appliesTheDefaultLifetime"},
+    {"text": "A date chosen by the user wins", "test": "DefaultLifetimeTest.keepsAChosenDate"}
+  ],
+  "assumptions": ["90 days suit most links", "Existing links keep their current setting"],
+  "outOfScope": ["Reminders before a link expires"],
+  "design": {
+    "summary": "A new DefaultLifetime component supplies the expiry date when a create request has none.",
+    "apiChanges": ["POST /api/v1/links sets expiresAt when it is missing"],
+    "affectedFiles": [],
+    "decisions": [
+      {"decision": "Apply the default at creation", "because": "The date is visible and can be edited", "rejected": "Computing it at redirect time, which would hide it"}
+    ],
+    "risks": [
+      {"risk": "Callers that expect permanent links lose them after 90 days", "mitigation": "The date is in the response, and app.default-lifetime can be raised"}
+    ]
+  },
+  "tasks": [
+    {"id": "lifetime-code", "role": "IMPLEMENT", "title": "DefaultLifetime component and its use on creation", "dependsOn": [],
+     "drafts": [{"rationale": "The rule sits in one small component", "newFiles": {
+       "src/main/java/com/assessment/urlshortener/link/DefaultLifetime.java": "DefaultLifetime.java.txt"},
+      "edits": [
+       {"path": "src/main/java/com/assessment/urlshortener/link/LinkController.java",
+        "find": "    private final Clock clock;\n\n    public LinkController(LinkService links, AnalyticsService analytics, PublicUrl publicUrl, Clock clock) {\n",
+        "replace": "    private final Clock clock;\n    private final DefaultLifetime lifetime;\n\n    public LinkController(LinkService links, AnalyticsService analytics, PublicUrl publicUrl, Clock clock,\n                          DefaultLifetime lifetime) {\n        this.lifetime = lifetime;\n"},
+       {"path": "src/main/java/com/assessment/urlshortener/link/LinkController.java",
+        "find": "        ShortLink link = links.create(request.url(), request.customCode(), request.expiresAt(), publicUrl.base());\n",
+        "replace": "        ShortLink link = links.create(request.url(), request.customCode(),\n                lifetime.orDefault(request.expiresAt()), publicUrl.base());\n"}
+      ]}]},
+    {"id": "lifetime-tests", "role": "TEST", "title": "Tests for default and chosen dates", "dependsOn": [],
+     "drafts": [{"rationale": "One test per acceptance criterion", "newFiles": {
+       "src/test/java/com/assessment/urlshortener/link/DefaultLifetimeTest.java": "DefaultLifetimeTest.java.txt"}}]},
+    {"id": "lifetime-docs", "role": "DOCUMENT", "title": "Note on the default lifetime", "dependsOn": [],
+     "drafts": [{"rationale": "Callers need to know about the new default", "newFiles": {
+       "docs/default-lifetime.md": "default-lifetime.md"}}]}
+  ]
+}

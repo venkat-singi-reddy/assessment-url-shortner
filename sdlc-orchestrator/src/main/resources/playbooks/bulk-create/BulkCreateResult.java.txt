@@ -1,0 +1,5 @@
+package com.assessment.urlshortener.link;
+
+/** Outcome for one URL. Either {@code shortUrl} or {@code error} is set. */
+public record BulkCreateResult(String url, String shortUrl, String error) {
+}

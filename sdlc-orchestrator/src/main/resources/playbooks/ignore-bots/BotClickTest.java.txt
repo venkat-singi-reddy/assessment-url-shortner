@@ -1,0 +1,60 @@
+package com.assessment.urlshortener.redirect;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.assessment.urlshortener.ApiTest;
+import com.assessment.urlshortener.analytics.ClickEventRepository;
+import com.assessment.urlshortener.link.ShortLink;
+import com.assessment.urlshortener.link.ShortLinkRepository;
+import java.time.Instant;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.MockMvc;
+
+@ApiTest
+class BotClickTest {
+
+    private static final String BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36";
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    ShortLinkRepository links;
+    @Autowired
+    ClickEventRepository clicks;
+
+    private ShortLink link;
+
+    @BeforeEach
+    void createLink() {
+        links.deleteAll();
+        link = links.save(new ShortLink("abc1234", "https://example.com", null, Instant.now()));
+    }
+
+    @Test
+    void redirectsBotsWithoutCountingThem() throws Exception {
+        visit("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)");
+        visit("facebookexternalhit/1.1");
+        visit(BROWSER);
+
+        // Clicks are stored in order by one worker, so once the last visit is there the others were skipped.
+        await().until(() -> clicks.countByLinkId(link.getId()) > 0);
+        assertThat(clicks.countByLinkId(link.getId())).isEqualTo(1);
+    }
+
+    @Test
+    void stillCountsPeople() throws Exception {
+        visit(BROWSER);
+        visit(BROWSER);
+
+        await().until(() -> clicks.countByLinkId(link.getId()) == 2);
+    }
+
+    private void visit(String userAgent) throws Exception {
+        mvc.perform(get("/abc1234").header("User-Agent", userAgent)).andExpect(status().isFound());
+    }
+}

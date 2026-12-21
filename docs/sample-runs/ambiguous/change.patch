@@ -1,0 +1,208 @@
+diff --git a/docs/blocked-hosts.md b/docs/blocked-hosts.md
+new file mode 100644
+index 0000000..a0f10a6
+--- /dev/null
++++ b/docs/blocked-hosts.md
+@@ -0,0 +1,13 @@
++# Block list for destinations
++
++Set `app.blocked-hosts` (or the environment variable `APP_BLOCKED_HOSTS`) to a comma-separated list and
++restart:
++
++```
++APP_BLOCKED_HOSTS=evil.example,phish.example
++```
++
++A host on the list also blocks its subdomains. New links and edits to it are refused. Existing links to
++it stop redirecting but are kept, so removing the host from the list restores them.
++
++The service does not follow redirects, so a blocked site behind another shortener is not recognized.
+diff --git a/src/main/java/com/assessment/urlshortener/link/BlockedHosts.java b/src/main/java/com/assessment/urlshortener/link/BlockedHosts.java
+new file mode 100644
+index 0000000..58d6913
+--- /dev/null
++++ b/src/main/java/com/assessment/urlshortener/link/BlockedHosts.java
+@@ -0,0 +1,49 @@
++package com.assessment.urlshortener.link;
++
++import com.assessment.urlshortener.web.InvalidLinkException;
++import java.net.URI;
++import java.util.Locale;
++import java.util.Set;
++import java.util.stream.Collectors;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.stereotype.Component;
++
++/** Host names from {@code app.blocked-hosts}. Blocking a host also blocks its subdomains. */
++@Component
++public class BlockedHosts {
++
++    private final Set<String> blocked;
++
++    public BlockedHosts(@Value("${app.blocked-hosts:}") Set<String> hosts) {
++        this.blocked = hosts.stream().map(host -> host.strip().toLowerCase(Locale.ROOT))
++                .filter(host -> !host.isEmpty()).collect(Collectors.toUnmodifiableSet());
++    }
++
++    /** Ignores anything that is not a URL with a host name, which {@link UrlPolicy} reports. */
++    public void requireAllowed(String url) {
++        String host = hostOf(url);
++        while (host != null) {
++            if (blocked.contains(host)) {
++                throw new InvalidLinkException("url", "leads to a blocked site");
++            }
++            int dot = host.indexOf('.');
++            host = dot < 0 ? null : host.substring(dot + 1);
++        }
++    }
++
++    private static String hostOf(String url) {
++        if (url == null) {
++            return null;
++        }
++        try {
++            String host = URI.create(url.strip()).getHost();
++            if (host == null) {
++                return null;
++            }
++            // "evil.example." is the same host as "evil.example"
++            return host.toLowerCase(Locale.ROOT).replaceAll("\\.$", "");
++        } catch (IllegalArgumentException e) {
++            return null;
++        }
++    }
++}
+diff --git a/src/main/java/com/assessment/urlshortener/link/LinkController.java b/src/main/java/com/assessment/urlshortener/link/LinkController.java
+index e5cea56..5aa1e3c 100644
+--- a/src/main/java/com/assessment/urlshortener/link/LinkController.java
++++ b/src/main/java/com/assessment/urlshortener/link/LinkController.java
+@@ -33,8 +33,11 @@ public class LinkController {
+     private final AnalyticsService analytics;
+     private final PublicUrl publicUrl;
+     private final Clock clock;
++    private final BlockedHosts blockedHosts;
+ 
+-    public LinkController(LinkService links, AnalyticsService analytics, PublicUrl publicUrl, Clock clock) {
++    public LinkController(LinkService links, AnalyticsService analytics, PublicUrl publicUrl, Clock clock,
++                          BlockedHosts blockedHosts) {
++        this.blockedHosts = blockedHosts;
+         this.links = links;
+         this.analytics = analytics;
+         this.publicUrl = publicUrl;
+@@ -43,6 +46,7 @@ public class LinkController {
+ 
+     @PostMapping
+     public ResponseEntity<LinkDetail> create(@Valid @RequestBody CreateLinkRequest request) {
++        blockedHosts.requireAllowed(request.url());
+         ShortLink link = links.create(request.url(), request.customCode(), request.expiresAt(), publicUrl.base());
+         return ResponseEntity.created(URI.create("/api/v1/links/" + link.getId())).body(detail(link, 0));
+     }
+@@ -67,6 +71,7 @@ public class LinkController {
+ 
+     @PatchMapping("/{id}")
+     public LinkDetail update(@PathVariable long id, @Valid @RequestBody LinkUpdate update) {
++        blockedHosts.requireAllowed(update.url());
+         return detail(links.update(id, update, publicUrl.base()), analytics.clicks(id));
+     }
+ 
+diff --git a/src/main/java/com/assessment/urlshortener/redirect/RedirectController.java b/src/main/java/com/assessment/urlshortener/redirect/RedirectController.java
+index f4ef9cf..e65c452 100644
+--- a/src/main/java/com/assessment/urlshortener/redirect/RedirectController.java
++++ b/src/main/java/com/assessment/urlshortener/redirect/RedirectController.java
+@@ -1,6 +1,7 @@
+ package com.assessment.urlshortener.redirect;
+ 
+ import com.assessment.urlshortener.analytics.ClickRecorder;
++import com.assessment.urlshortener.link.BlockedHosts;
+ import com.assessment.urlshortener.link.LinkService;
+ import com.assessment.urlshortener.link.ShortLink;
+ import io.swagger.v3.oas.annotations.Operation;
+@@ -19,8 +20,10 @@ public class RedirectController {
+ 
+     private final LinkService links;
+     private final ClickRecorder clicks;
++    private final BlockedHosts blockedHosts;
+ 
+-    public RedirectController(LinkService links, ClickRecorder clicks) {
++    public RedirectController(LinkService links, ClickRecorder clicks, BlockedHosts blockedHosts) {
++        this.blockedHosts = blockedHosts;
+         this.links = links;
+         this.clicks = clicks;
+     }
+@@ -33,6 +36,7 @@ public class RedirectController {
+     @GetMapping("/{code:[A-Za-z0-9_-]{4,32}}")
+     public ResponseEntity<Void> follow(@PathVariable String code, HttpServletRequest request) {
+         ShortLink link = links.resolve(code);
++        blockedHosts.requireAllowed(link.getOriginalUrl());
+         if ("GET".equals(request.getMethod())) {
+             clicks.record(link.getId(), request.getHeader(HttpHeaders.REFERER));
+         }
+diff --git a/src/test/java/com/assessment/urlshortener/link/BlockedHostsTest.java b/src/test/java/com/assessment/urlshortener/link/BlockedHostsTest.java
+new file mode 100644
+index 0000000..27b5949
+--- /dev/null
++++ b/src/test/java/com/assessment/urlshortener/link/BlockedHostsTest.java
+@@ -0,0 +1,63 @@
++package com.assessment.urlshortener.link;
++
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import com.assessment.urlshortener.ApiTest;
++import java.time.Instant;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.MediaType;
++import org.springframework.test.context.TestPropertySource;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.ResultActions;
++
++@ApiTest
++@TestPropertySource(properties = {
++        "app.blocked-hosts=evil.example, Phish.example",
++        "spring.datasource.url=jdbc:h2:mem:blocked;DB_CLOSE_DELAY=-1"})
++class BlockedHostsTest {
++
++    @Autowired
++    MockMvc mvc;
++    @Autowired
++    ShortLinkRepository links;
++
++    @BeforeEach
++    void clean() {
++        links.deleteAll();
++    }
++
++    @Test
++    void refusesNewLinksToBlockedHosts() throws Exception {
++        create("https://evil.example/x").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.url").exists());
++        create("https://login.EVIL.example./x").andExpect(status().isBadRequest());
++        create("https://phish.example").andExpect(status().isBadRequest());
++        create("https://notevil.example/x").andExpect(status().isCreated());
++    }
++
++    @Test
++    void refusesEditsToBlockedHosts() throws Exception {
++        ShortLink link = links.save(new ShortLink("abc1234", "https://example.com", null, Instant.now()));
++
++        mvc.perform(patch("/api/v1/links/{id}", link.getId()).contentType(MediaType.APPLICATION_JSON)
++                .content("{\"url\": \"https://evil.example\", \"version\": 0}")).andExpect(status().isBadRequest());
++    }
++
++    @Test
++    void stopsExistingLinksToBlockedHosts() throws Exception {
++        links.save(new ShortLink("abc1234", "https://evil.example/old", null, Instant.now()));
++
++        mvc.perform(get("/abc1234")).andExpect(status().isBadRequest()).andExpect(header().doesNotExist("Location"));
++    }
++
++    private ResultActions create(String url) throws Exception {
++        return mvc.perform(post("/api/v1/links").contentType(MediaType.APPLICATION_JSON)
++                .content("{\"url\": \"" + url + "\"}"));
++    }
++}

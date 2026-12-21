@@ -1,0 +1,16 @@
+package com.assessment.urlshortener.analytics;
+
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Component;
+
+/** Recognizes crawlers and link previews that name themselves in the User-Agent header. */
+@Component
+public class BotDetector {
+
+    private static final Pattern BOT =
+            Pattern.compile("bot\\b|crawler|spider|facebookexternalhit|preview", Pattern.CASE_INSENSITIVE);
+
+    public boolean isBot(String userAgent) {
+        return BOT.matcher(userAgent).find();
+    }
+}

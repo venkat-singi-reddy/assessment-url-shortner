@@ -1,0 +1,27 @@
+flowchart TD
+  REQ["requirement<br/>understand, find ambiguity"]
+  CLA{{"clarification<br/>only when ambiguous"}}
+  COD["codebase-analysis<br/>components, endpoints, impact"]
+  PLA["work-plan<br/>tasks and acceptance criteria"]
+  DES["design<br/>decisions and risks"]
+  APP{{"design-approval"}}
+  subgraph Tasks["Stages created from the work plan, in parallel"]
+    IMP["task: code"]
+    TES["task: tests"]
+    DOC["task: docs"]
+  end
+  INT["integration<br/>fresh copy + all changes"]
+  RUN["test-run<br/>full Maven test suite"]
+  POL["policy-review<br/>8 guardrails"]
+  REA["release-readiness<br/>every criterion proven by a test"]
+  REL{{"release-approval"}}
+  OUT["release<br/>change.patch"]
+  STOP(["safe stop"])
+  REQ --> CLA --> COD
+  REQ --> COD --> PLA --> DES --> APP
+  APP --> IMP & TES & DOC --> INT
+  INT --> RUN & POL --> REA --> REL --> OUT
+  RUN -.->|"failed: roll back with feedback, twice at most"| Tasks
+  POL -.->|"violation"| Tasks
+  RUN -.->|"limit reached or no progress"| STOP
+  CLA -.->|"answer changed: re-plan"| COD

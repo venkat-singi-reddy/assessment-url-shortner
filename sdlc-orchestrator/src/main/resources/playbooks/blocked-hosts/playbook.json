@@ -1,0 +1,59 @@
+{
+  "id": "blocked-hosts",
+  "kind": "ambiguous",
+  "goal": "Refuse short links to host names on a configurable block list, for new and existing links",
+  "keywords": [["block", "host"], ["block", "domain"], ["blacklist"], ["blocklist"]],
+  "startingPoints": ["LinkController", "RedirectController"],
+  "acceptanceCriteria": [
+    {"text": "New links to a blocked host or its subdomains are refused", "test": "BlockedHostsTest.refusesNewLinksToBlockedHosts"},
+    {"text": "An edit cannot point a link at a blocked host", "test": "BlockedHostsTest.refusesEditsToBlockedHosts"},
+    {"text": "Existing links stop redirecting once their host is blocked", "test": "BlockedHostsTest.stopsExistingLinksToBlockedHosts"}
+  ],
+  "assumptions": ["Operators maintain the list; no external reputation service is used", "The list is empty by default, so nothing changes until it is filled"],
+  "outOfScope": ["Following redirects of the target site", "A screen for editing the list"],
+  "design": {
+    "summary": "A new BlockedHosts component reads app.blocked-hosts. The link and redirect controllers ask it before accepting or following a URL.",
+    "apiChanges": ["POST and PATCH /api/v1/links return 400 for blocked hosts", "GET /{code} returns 400 when the target is blocked"],
+    "affectedFiles": [],
+    "decisions": [
+      {"decision": "Check on redirect too", "because": "A host is often found to be harmful after links to it exist", "rejected": "Checking only on creation"},
+      {"decision": "Match subdomains", "because": "login.evil.example is as harmful as evil.example", "rejected": "Exact match only"}
+    ],
+    "risks": [
+      {"risk": "A blocked host can be hidden behind another shortener", "mitigation": "Documented limitation"},
+      {"risk": "Blocking a shared host cuts off innocent links", "mitigation": "Links are kept, not deleted, so unblocking restores them"}
+    ]
+  },
+  "tasks": [
+    {"id": "block-check", "role": "IMPLEMENT", "title": "BlockedHosts component", "dependsOn": [],
+     "drafts": [{"rationale": "One component owns the rule", "newFiles": {
+       "src/main/java/com/assessment/urlshortener/link/BlockedHosts.java": "BlockedHosts.java.txt"}}]},
+    {"id": "block-enforce", "role": "IMPLEMENT", "title": "Enforce the list on create, edit and redirect", "dependsOn": ["block-check"],
+     "drafts": [{"rationale": "Every path that accepts or follows a URL is covered", "edits": [
+       {"path": "src/main/java/com/assessment/urlshortener/link/LinkController.java",
+        "find": "    private final Clock clock;\n\n    public LinkController(LinkService links, AnalyticsService analytics, PublicUrl publicUrl, Clock clock) {\n",
+        "replace": "    private final Clock clock;\n    private final BlockedHosts blockedHosts;\n\n    public LinkController(LinkService links, AnalyticsService analytics, PublicUrl publicUrl, Clock clock,\n                          BlockedHosts blockedHosts) {\n        this.blockedHosts = blockedHosts;\n"},
+       {"path": "src/main/java/com/assessment/urlshortener/link/LinkController.java",
+        "find": "        ShortLink link = links.create(",
+        "replace": "        blockedHosts.requireAllowed(request.url());\n        ShortLink link = links.create("},
+       {"path": "src/main/java/com/assessment/urlshortener/link/LinkController.java",
+        "find": "        return detail(links.update(",
+        "replace": "        blockedHosts.requireAllowed(update.url());\n        return detail(links.update("},
+       {"path": "src/main/java/com/assessment/urlshortener/redirect/RedirectController.java",
+        "find": "import com.assessment.urlshortener.link.LinkService;\n",
+        "replace": "import com.assessment.urlshortener.link.BlockedHosts;\nimport com.assessment.urlshortener.link.LinkService;\n"},
+       {"path": "src/main/java/com/assessment/urlshortener/redirect/RedirectController.java",
+        "find": "    private final ClickRecorder clicks;\n\n    public RedirectController(LinkService links, ClickRecorder clicks) {\n",
+        "replace": "    private final ClickRecorder clicks;\n    private final BlockedHosts blockedHosts;\n\n    public RedirectController(LinkService links, ClickRecorder clicks, BlockedHosts blockedHosts) {\n        this.blockedHosts = blockedHosts;\n"},
+       {"path": "src/main/java/com/assessment/urlshortener/redirect/RedirectController.java",
+        "find": "        ShortLink link = links.resolve(code);\n",
+        "replace": "        ShortLink link = links.resolve(code);\n        blockedHosts.requireAllowed(link.getOriginalUrl());\n"}
+     ]}]},
+    {"id": "block-tests", "role": "TEST", "title": "Tests for create, edit and redirect", "dependsOn": [],
+     "drafts": [{"rationale": "One test per acceptance criterion", "newFiles": {
+       "src/test/java/com/assessment/urlshortener/link/BlockedHostsTest.java": "BlockedHostsTest.java.txt"}}]},
+    {"id": "block-docs", "role": "DOCUMENT", "title": "Operator guide for the block list", "dependsOn": [],
+     "drafts": [{"rationale": "Operators own the list", "newFiles": {
+       "docs/blocked-hosts.md": "blocked-hosts.md"}}]}
+  ]
+}

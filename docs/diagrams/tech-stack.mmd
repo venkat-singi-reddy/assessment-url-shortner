@@ -1,0 +1,35 @@
+flowchart TB
+  subgraph Browser["Browser"]
+    UI["Index page<br/>HTML, CSS, JavaScript<br/>no build step"]
+  end
+  subgraph Service["url-shortener · Java 21 · Spring Boot 4.2"]
+    MVC["Spring MVC<br/>REST API, redirects"]
+    VAL["Jakarta Validation<br/>problem+json errors"]
+    DOC["springdoc-openapi<br/>Swagger UI"]
+    ACT["Actuator, Micrometer<br/>health, metrics"]
+    JPA["Spring Data JPA<br/>Hibernate"]
+    FLY["Flyway<br/>schema migrations"]
+  end
+  H2[("H2 database<br/>file mode, in-memory for tests")]
+  subgraph Orchestrator["sdlc-orchestrator · plain Java 21 command line"]
+    ENG["Workflow engine<br/>virtual threads"]
+    JACK["Jackson<br/>state and audit log"]
+    SDK["Anthropic Java SDK<br/>optional"]
+  end
+  subgraph Tools["Build and test"]
+    MVN["Maven"]
+    JU["JUnit, AssertJ, Mockito<br/>MockMvc, Awaitility, JaCoCo"]
+    PW["Playwright<br/>browser test, screenshots"]
+    GIT["Git<br/>patches"]
+  end
+  UI -->|"JSON over HTTP"| MVC
+  MVC --> VAL
+  MVC --> JPA
+  JPA --> H2
+  FLY --> H2
+  ENG --> JACK
+  ENG -.-> SDK
+  ENG --> MVN
+  ENG --> GIT
+  MVN --> JU
+  PW --> UI
