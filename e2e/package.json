@@ -1,0 +1,6 @@
+{
+  "name": "url-shortener-e2e",
+  "private": true,
+  "scripts": { "test": "node index-page.cjs" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

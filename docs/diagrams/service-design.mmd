@@ -1,0 +1,19 @@
+flowchart LR
+  Page["Index page"] --> LC
+  Visitor["Visitor"] --> RC
+  LC["LinkController<br/>/api/v1/links"]
+  RC["RedirectController<br/>/{code}"]
+  RL["CreateRateLimiter"] -.->|"checks POST"| LC
+  EH["ApiExceptionHandler<br/>problem+json"] -.-> LC
+  EH -.-> RC
+  LC --> LS["LinkService"]
+  RC --> LS
+  LS --> UP["UrlPolicy<br/>allowed URLs and codes"]
+  LS --> CG["CodeGenerator<br/>7 random characters"]
+  LS --> SR["ShortLinkRepository"]
+  LC --> AS["AnalyticsService"]
+  RC -->|"does not wait"| CR["ClickRecorder<br/>bounded queue, 1 worker"]
+  AS --> ER["ClickEventRepository"]
+  CR --> ER
+  SR --> DB[("H2")]
+  ER --> DB

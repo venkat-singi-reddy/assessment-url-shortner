@@ -1,0 +1,139 @@
+diff --git a/docs/click-counting.md b/docs/click-counting.md
+new file mode 100644
+index 0000000..ffaa2c1
+--- /dev/null
++++ b/docs/click-counting.md
+@@ -0,0 +1,10 @@
++# How clicks are counted
++
++A click is a `GET` request for a working short link from a visitor that does not identify itself as a
++bot. Search crawlers and link previews are still redirected.
++
++**Release note:** click numbers can drop from the release date on, because bots are no longer counted.
++Clicks stored earlier are unchanged, so do not compare periods across that date.
++
++A visitor without a `User-Agent` header counts as a person. Bots that pretend to be a browser are not
++detected.
+diff --git a/src/main/java/com/assessment/urlshortener/analytics/BotDetector.java b/src/main/java/com/assessment/urlshortener/analytics/BotDetector.java
+new file mode 100644
+index 0000000..c1203d6
+--- /dev/null
++++ b/src/main/java/com/assessment/urlshortener/analytics/BotDetector.java
+@@ -0,0 +1,17 @@
++package com.assessment.urlshortener.analytics;
++
++import java.util.regex.Pattern;
++import org.springframework.stereotype.Component;
++
++/** Recognizes crawlers and link previews that name themselves in the User-Agent header. */
++@Component
++public class BotDetector {
++
++    private static final Pattern BOT =
++            Pattern.compile("bot\\b|crawler|spider|facebookexternalhit|preview", Pattern.CASE_INSENSITIVE);
++
++    /** A missing header is no evidence of a bot. */
++    public boolean isBot(String userAgent) {
++        return userAgent != null && BOT.matcher(userAgent).find();
++    }
++}
+diff --git a/src/main/java/com/assessment/urlshortener/redirect/RedirectController.java b/src/main/java/com/assessment/urlshortener/redirect/RedirectController.java
+index f4ef9cf..44e9bc6 100644
+--- a/src/main/java/com/assessment/urlshortener/redirect/RedirectController.java
++++ b/src/main/java/com/assessment/urlshortener/redirect/RedirectController.java
+@@ -1,5 +1,6 @@
+ package com.assessment.urlshortener.redirect;
+ 
++import com.assessment.urlshortener.analytics.BotDetector;
+ import com.assessment.urlshortener.analytics.ClickRecorder;
+ import com.assessment.urlshortener.link.LinkService;
+ import com.assessment.urlshortener.link.ShortLink;
+@@ -19,10 +20,12 @@ public class RedirectController {
+ 
+     private final LinkService links;
+     private final ClickRecorder clicks;
++    private final BotDetector bots;
+ 
+-    public RedirectController(LinkService links, ClickRecorder clicks) {
++    public RedirectController(LinkService links, ClickRecorder clicks, BotDetector bots) {
+         this.links = links;
+         this.clicks = clicks;
++        this.bots = bots;
+     }
+ 
+     /**
+@@ -33,7 +36,7 @@ public class RedirectController {
+     @GetMapping("/{code:[A-Za-z0-9_-]{4,32}}")
+     public ResponseEntity<Void> follow(@PathVariable String code, HttpServletRequest request) {
+         ShortLink link = links.resolve(code);
+-        if ("GET".equals(request.getMethod())) {
++        if ("GET".equals(request.getMethod()) && !bots.isBot(request.getHeader(HttpHeaders.USER_AGENT))) {
+             clicks.record(link.getId(), request.getHeader(HttpHeaders.REFERER));
+         }
+         return ResponseEntity.status(HttpStatus.FOUND)
+diff --git a/src/test/java/com/assessment/urlshortener/redirect/BotClickTest.java b/src/test/java/com/assessment/urlshortener/redirect/BotClickTest.java
+new file mode 100644
+index 0000000..f7b68d1
+--- /dev/null
++++ b/src/test/java/com/assessment/urlshortener/redirect/BotClickTest.java
+@@ -0,0 +1,60 @@
++package com.assessment.urlshortener.redirect;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.awaitility.Awaitility.await;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import com.assessment.urlshortener.ApiTest;
++import com.assessment.urlshortener.analytics.ClickEventRepository;
++import com.assessment.urlshortener.link.ShortLink;
++import com.assessment.urlshortener.link.ShortLinkRepository;
++import java.time.Instant;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.test.web.servlet.MockMvc;
++
++@ApiTest
++class BotClickTest {
++
++    private static final String BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36";
++
++    @Autowired
++    MockMvc mvc;
++    @Autowired
++    ShortLinkRepository links;
++    @Autowired
++    ClickEventRepository clicks;
++
++    private ShortLink link;
++
++    @BeforeEach
++    void createLink() {
++        links.deleteAll();
++        link = links.save(new ShortLink("abc1234", "https://example.com", null, Instant.now()));
++    }
++
++    @Test
++    void redirectsBotsWithoutCountingThem() throws Exception {
++        visit("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)");
++        visit("facebookexternalhit/1.1");
++        visit(BROWSER);
++
++        // Clicks are stored in order by one worker, so once the last visit is there the others were skipped.
++        await().until(() -> clicks.countByLinkId(link.getId()) > 0);
++        assertThat(clicks.countByLinkId(link.getId())).isEqualTo(1);
++    }
++
++    @Test
++    void stillCountsPeople() throws Exception {
++        visit(BROWSER);
++        visit(BROWSER);
++
++        await().until(() -> clicks.countByLinkId(link.getId()) == 2);
++    }
++
++    private void visit(String userAgent) throws Exception {
++        mvc.perform(get("/abc1234").header("User-Agent", userAgent)).andExpect(status().isFound());
++    }
++}

@@ -1,0 +1,40 @@
+{
+  "id": "bulk-create",
+  "kind": "greenfield",
+  "goal": "Offer one API call that shortens many URLs and reports the result for each of them",
+  "keywords": [["many", "url"], ["bulk"], ["batch"]],
+  "startingPoints": ["LinkService", "PublicUrl"],
+  "acceptanceCriteria": [
+    {"text": "Every valid URL gets a short link, in request order", "test": "BulkCreateApiTest.shortensEveryUrlInOrder"},
+    {"text": "An invalid URL does not stop the others", "test": "BulkCreateApiTest.reportsInvalidUrlsWithoutStoppingTheOthers"},
+    {"text": "Empty and oversized requests are refused", "test": "BulkCreateApiTest.refusesEmptyAndOversizedRequests"}
+  ],
+  "assumptions": ["50 URLs per call are enough", "Custom codes and expiry dates are not needed in bulk"],
+  "outOfScope": ["File upload", "Asynchronous processing"],
+  "design": {
+    "summary": "A new controller calls the existing LinkService once per URL. Existing classes do not change.",
+    "apiChanges": ["POST /api/v1/links/bulk with {\"urls\": [..]} returns 200 and one result per URL"],
+    "affectedFiles": [],
+    "decisions": [
+      {"decision": "Report partial success per URL", "because": "One typo should not discard 49 good URLs", "rejected": "All-or-nothing transaction"},
+      {"decision": "Reuse LinkService.create", "because": "Validation and collision retry stay in one place", "rejected": "Batch insert that bypasses the service"}
+    ],
+    "risks": [
+      {"risk": "Bulk calls get around the creation limit, because one call counts once", "mitigation": "At most 50 URLs per call; weigh the limit by URL count before opening the API to the public"},
+      {"risk": "A repeated call creates duplicate links", "mitigation": "Documented; an idempotency key would be the next step"}
+    ]
+  },
+  "tasks": [
+    {"id": "bulk-api", "role": "IMPLEMENT", "title": "Request, result and controller for bulk creation", "dependsOn": [],
+     "drafts": [{"rationale": "New files only, so existing behavior cannot change", "newFiles": {
+       "src/main/java/com/assessment/urlshortener/link/BulkCreateRequest.java": "BulkCreateRequest.java.txt",
+       "src/main/java/com/assessment/urlshortener/link/BulkCreateResult.java": "BulkCreateResult.java.txt",
+       "src/main/java/com/assessment/urlshortener/link/BulkCreateController.java": "BulkCreateController.java.txt"}}]},
+    {"id": "bulk-tests", "role": "TEST", "title": "API tests for bulk creation", "dependsOn": [],
+     "drafts": [{"rationale": "One test per acceptance criterion", "newFiles": {
+       "src/test/java/com/assessment/urlshortener/link/BulkCreateApiTest.java": "BulkCreateApiTest.java.txt"}}]},
+    {"id": "bulk-docs", "role": "DOCUMENT", "title": "API guide for bulk creation", "dependsOn": [],
+     "drafts": [{"rationale": "Shows partial success, which callers must handle", "newFiles": {
+       "docs/bulk-create.md": "bulk-create.md"}}]}
+  ]
+}

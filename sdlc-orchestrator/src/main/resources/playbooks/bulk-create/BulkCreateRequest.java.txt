@@ -1,0 +1,9 @@
+package com.assessment.urlshortener.link;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+
+public record BulkCreateRequest(@NotEmpty @Size(max = 50) List<@NotBlank String> urls) {
+}

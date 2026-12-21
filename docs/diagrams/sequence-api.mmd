@@ -1,0 +1,54 @@
+sequenceDiagram
+  actor U as User
+  participant P as Index page
+  participant C as LinkController
+  participant S as LinkService
+  participant D as H2
+  rect rgba(120, 160, 150, 0.12)
+    Note over U,D: Create
+    U->>P: Enter URLs, Shorten
+    loop each line
+      P->>C: POST /api/v1/links {url}
+      C->>S: create
+      S->>S: check URL, pick random code
+      S->>D: INSERT
+      alt code already used
+        D-->>S: unique violation
+        S->>D: INSERT with a new code (5 attempts at most)
+      end
+      C-->>P: 201 with short URL, or 400 naming the field
+    end
+  end
+  rect rgba(120, 160, 150, 0.12)
+    Note over U,D: List
+    P->>C: GET /api/v1/links?page=0
+    C->>D: one page of links, clicks in one query
+    C-->>P: rows without originalUrl
+  end
+  rect rgba(120, 160, 150, 0.12)
+    Note over U,D: View
+    U->>P: View
+    P->>C: GET /api/v1/links/{id}
+    C-->>P: 200 with originalUrl
+    P->>C: GET /api/v1/links/{id}/analytics
+    C-->>P: clicks per day, top referrers
+  end
+  rect rgba(120, 160, 150, 0.12)
+    Note over U,D: Edit
+    U->>P: Edit, Save
+    P->>C: PATCH /api/v1/links/{id} {url, version}
+    C->>S: update
+    alt version is current
+      S->>D: UPDATE ... WHERE version = ?
+      C-->>P: 200
+    else changed by someone else
+      C-->>P: 409, nothing overwritten
+    end
+  end
+  rect rgba(120, 160, 150, 0.12)
+    Note over U,D: Delete
+    U->>P: Delete, confirm
+    P->>C: DELETE /api/v1/links/{id}
+    C->>D: DELETE link and its clicks
+    C-->>P: 204
+  end

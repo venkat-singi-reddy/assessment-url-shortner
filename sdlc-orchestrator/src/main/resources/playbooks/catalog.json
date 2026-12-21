@@ -1,0 +1,18 @@
+{
+  "playbooks": ["bulk-create", "ignore-bots", "blocked-hosts", "default-expiry"],
+  "ambiguities": [
+    {
+      "triggers": ["safe", "safer", "secure", "security", "trust", "abuse"],
+      "question": {
+        "id": "safer",
+        "text": "What should make the links safer?",
+        "because": "\"Safer\" can mean where links lead or how long they live. These are different features with different side effects.",
+        "options": [
+          {"id": "block-hosts", "meaning": "Refuse links to host names on a block list", "playbook": "blocked-hosts"},
+          {"id": "limit-lifetime", "meaning": "Let links expire by default, so forgotten ones cannot be misused", "playbook": "default-expiry"}
+        ],
+        "recommended": "block-hosts"
+      }
+    }
+  ]
+}

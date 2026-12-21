@@ -1,0 +1,34 @@
+sequenceDiagram
+  actor H as Person
+  participant E as Engine
+  participant A as Agents
+  participant W as Workspace
+  participant L as Audit log
+  H->>E: run "do not count bot traffic"
+  E->>A: requirement, codebase, plan, design
+  E->>L: every start, result and hash
+  E-->>H: design-approval needed
+  H->>E: approve (bound to the design's hash)
+  par
+    E->>A: code
+  and
+    E->>A: tests
+  and
+    E->>A: docs
+  end
+  E->>W: fresh copy + changes
+  par
+    E->>W: run all tests
+  and
+    E->>A: policy review
+  end
+  W-->>E: existing redirect test fails
+  E->>L: ROLLED_BACK
+  E->>A: redo tasks, with the failure as feedback
+  E->>W: fresh copy + new changes, run all tests
+  W-->>E: pass
+  E->>A: release readiness
+  E-->>H: release-approval needed
+  H->>E: approve
+  E->>W: patch still equals what was tested?
+  E-->>H: change.patch and report

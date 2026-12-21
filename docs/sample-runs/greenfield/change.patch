@@ -1,0 +1,162 @@
+diff --git a/docs/bulk-create.md b/docs/bulk-create.md
+new file mode 100644
+index 0000000..42c3219
+--- /dev/null
++++ b/docs/bulk-create.md
+@@ -0,0 +1,19 @@
++# Shorten many URLs at once
++
++`POST /api/v1/links/bulk` takes 1 to 50 URLs:
++
++```json
++{"urls": ["https://example.com/a", "ftp://example.com/b"]}
++```
++
++The answer is `200 OK` with one result per URL, in the same order. Check every `error`, because valid
++URLs are stored even when others are refused:
++
++```json
++[
++  {"url": "https://example.com/a", "shortUrl": "http://localhost:8080/Ab3dE9x", "error": null},
++  {"url": "ftp://example.com/b", "shortUrl": null, "error": "must start with http:// or https://"}
++]
++```
++
++Sending the same request again creates new links.
+diff --git a/src/main/java/com/assessment/urlshortener/link/BulkCreateController.java b/src/main/java/com/assessment/urlshortener/link/BulkCreateController.java
+new file mode 100644
+index 0000000..600e88d
+--- /dev/null
++++ b/src/main/java/com/assessment/urlshortener/link/BulkCreateController.java
+@@ -0,0 +1,36 @@
++package com.assessment.urlshortener.link;
++
++import com.assessment.urlshortener.web.InvalidLinkException;
++import com.assessment.urlshortener.web.PublicUrl;
++import jakarta.validation.Valid;
++import java.util.List;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++public class BulkCreateController {
++
++    private final LinkService links;
++    private final PublicUrl publicUrl;
++
++    public BulkCreateController(LinkService links, PublicUrl publicUrl) {
++        this.links = links;
++        this.publicUrl = publicUrl;
++    }
++
++    /** Results are in request order. An invalid URL is reported and does not stop the others. */
++    @PostMapping("/api/v1/links/bulk")
++    public List<BulkCreateResult> create(@Valid @RequestBody BulkCreateRequest request) {
++        return request.urls().stream().map(this::createOne).toList();
++    }
++
++    private BulkCreateResult createOne(String url) {
++        try {
++            ShortLink link = links.create(url, null, null, publicUrl.base());
++            return new BulkCreateResult(url, publicUrl.shortUrl(link.getCode()), null);
++        } catch (InvalidLinkException e) {
++            return new BulkCreateResult(url, null, e.getMessage());
++        }
++    }
++}
+diff --git a/src/main/java/com/assessment/urlshortener/link/BulkCreateRequest.java b/src/main/java/com/assessment/urlshortener/link/BulkCreateRequest.java
+new file mode 100644
+index 0000000..0bb6a44
+--- /dev/null
++++ b/src/main/java/com/assessment/urlshortener/link/BulkCreateRequest.java
+@@ -0,0 +1,9 @@
++package com.assessment.urlshortener.link;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotEmpty;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++
++public record BulkCreateRequest(@NotEmpty @Size(max = 50) List<@NotBlank String> urls) {
++}
+diff --git a/src/main/java/com/assessment/urlshortener/link/BulkCreateResult.java b/src/main/java/com/assessment/urlshortener/link/BulkCreateResult.java
+new file mode 100644
+index 0000000..9229133
+--- /dev/null
++++ b/src/main/java/com/assessment/urlshortener/link/BulkCreateResult.java
+@@ -0,0 +1,5 @@
++package com.assessment.urlshortener.link;
++
++/** Outcome for one URL. Either {@code shortUrl} or {@code error} is set. */
++public record BulkCreateResult(String url, String shortUrl, String error) {
++}
+diff --git a/src/test/java/com/assessment/urlshortener/link/BulkCreateApiTest.java b/src/test/java/com/assessment/urlshortener/link/BulkCreateApiTest.java
+new file mode 100644
+index 0000000..31222de
+--- /dev/null
++++ b/src/test/java/com/assessment/urlshortener/link/BulkCreateApiTest.java
+@@ -0,0 +1,63 @@
++package com.assessment.urlshortener.link;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.hamcrest.Matchers.startsWith;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import com.assessment.urlshortener.ApiTest;
++import java.util.Collections;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.MediaType;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.ResultActions;
++
++@ApiTest
++class BulkCreateApiTest {
++
++    @Autowired
++    MockMvc mvc;
++    @Autowired
++    ShortLinkRepository links;
++
++    @BeforeEach
++    void clean() {
++        links.deleteAll();
++    }
++
++    @Test
++    void shortensEveryUrlInOrder() throws Exception {
++        bulk("\"https://example.com/1\", \"https://example.com/2\"")
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$.length()").value(2))
++                .andExpect(jsonPath("$[0].url").value("https://example.com/1"))
++                .andExpect(jsonPath("$[0].shortUrl").value(startsWith("https://sho.rt/")))
++                .andExpect(jsonPath("$[1].url").value("https://example.com/2"));
++        assertThat(links.count()).isEqualTo(2);
++    }
++
++    @Test
++    void reportsInvalidUrlsWithoutStoppingTheOthers() throws Exception {
++        bulk("\"ftp://example.com\", \"https://example.com/ok\"")
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$[0].shortUrl").isEmpty())
++                .andExpect(jsonPath("$[0].error").value(startsWith("must start with http")))
++                .andExpect(jsonPath("$[1].error").isEmpty());
++        assertThat(links.count()).isEqualTo(1);
++    }
++
++    @Test
++    void refusesEmptyAndOversizedRequests() throws Exception {
++        bulk("").andExpect(status().isBadRequest());
++        bulk(String.join(",", Collections.nCopies(51, "\"https://example.com\""))).andExpect(status().isBadRequest());
++        assertThat(links.count()).isZero();
++    }
++
++    private ResultActions bulk(String urls) throws Exception {
++        return mvc.perform(post("/api/v1/links/bulk").contentType(MediaType.APPLICATION_JSON)
++                .content("{\"urls\": [" + urls + "]}"));
++    }
++}

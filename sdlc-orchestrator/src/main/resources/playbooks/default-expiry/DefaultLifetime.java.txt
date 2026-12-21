@@ -1,0 +1,24 @@
+package com.assessment.urlshortener.link;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/** Lifetime of links created without an expiry date. */
+@Component
+public class DefaultLifetime {
+
+    private final Duration lifetime;
+    private final Clock clock;
+
+    public DefaultLifetime(@Value("${app.default-lifetime:90d}") Duration lifetime, Clock clock) {
+        this.lifetime = lifetime;
+        this.clock = clock;
+    }
+
+    public Instant orDefault(Instant chosen) {
+        return chosen != null ? chosen : clock.instant().plus(lifetime);
+    }
+}

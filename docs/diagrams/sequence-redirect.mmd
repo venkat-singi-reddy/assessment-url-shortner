@@ -1,0 +1,22 @@
+sequenceDiagram
+  actor V as Visitor
+  participant R as RedirectController
+  participant S as LinkService
+  participant K as ClickRecorder
+  participant D as H2
+  V->>R: GET /{code}
+  R->>S: resolve(code)
+  S->>D: SELECT by unique code
+  alt unknown code
+    R-->>V: 404
+  else expired
+    R-->>V: 410
+  else active
+    R->>K: record(link, referrer)
+    alt queue has room
+      K--)D: INSERT click (background)
+    else queue is full or the insert fails
+      K->>K: count in clicks.dropped
+    end
+    R-->>V: 302 to the original URL, no-store
+  end

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>URL shortener</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>URL shortener</h1>
+  <a href="swagger-ui/index.html">API reference</a>
+</header>
+
+<main>
+  <section aria-labelledby="create-title">
+    <h2 id="create-title">Shorten URLs</h2>
+    <form id="create-form">
+      <label for="urls">URLs, one per line</label>
+      <textarea id="urls" rows="3" required spellcheck="false" placeholder="https://example.com/a/long/address"></textarea>
+      <div class="options">
+        <div>
+          <label for="custom-code">Custom code (optional, one URL only)</label>
+          <input id="custom-code" pattern="[A-Za-z0-9_\-]{4,32}" title="4 to 32 letters, digits, hyphens or underscores" autocomplete="off">
+        </div>
+        <div>
+          <label for="expires">Expires (optional)</label>
+          <input id="expires" type="datetime-local">
+        </div>
+        <button class="primary" type="submit">Shorten</button>
+      </div>
+    </form>
+    <ul id="create-results" aria-live="polite"></ul>
+  </section>
+
+  <section aria-labelledby="list-title">
+    <h2 id="list-title">Short URLs <span id="total"></span></h2>
+    <p id="list-error" class="error" role="alert" hidden></p>
+    <p id="empty" hidden>No short URLs yet. Add one above.</p>
+    <table id="links" hidden>
+      <thead>
+      <tr><th>Short URL</th><th>Created</th><th>Expires</th><th class="number">Clicks</th><th>Actions</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <nav id="pager" aria-label="Pages" hidden>
+      <button id="previous" type="button">Previous</button>
+      <span id="page-label"></span>
+      <button id="next" type="button">Next</button>
+    </nav>
+  </section>
+</main>
+
+<dialog id="view-dialog" aria-labelledby="view-title">
+  <h2 id="view-title">Short URL details</h2>
+  <dl>
+    <dt>Short URL</dt><dd id="view-short"></dd>
+    <dt>Original URL</dt><dd id="view-original"></dd>
+    <dt>Created</dt><dd id="view-created"></dd>
+    <dt>Last changed</dt><dd id="view-updated"></dd>
+    <dt>Expires</dt><dd id="view-expires"></dd>
+    <dt>Total clicks</dt><dd id="view-clicks"></dd>
+  </dl>
+  <h3>Clicks in the last 7 days (UTC)</h3>
+  <ol id="view-days"></ol>
+  <h3>Top referrers</h3>
+  <ul id="view-referrers"></ul>
+  <form method="dialog" class="dialog-actions"><button>Close</button></form>
+</dialog>
+
+<dialog id="edit-dialog" aria-labelledby="edit-title">
+  <h2 id="edit-title">Edit <span id="edit-code"></span></h2>
+  <form id="edit-form">
+    <label for="edit-url">New original URL</label>
+    <input id="edit-url" type="url" placeholder="Leave empty to keep the current one" autocomplete="off">
+    <p class="hint">The current original URL is shown only in View.</p>
+    <label for="edit-expires">Expires</label>
+    <input id="edit-expires" type="datetime-local">
+    <p class="hint">Clear the date to keep the link forever.</p>
+    <p id="edit-error" class="error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" data-close>Cancel</button>
+      <button class="primary" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delete-dialog" aria-labelledby="delete-title">
+  <h2 id="delete-title">Delete <span id="delete-code"></span>?</h2>
+  <p>The short URL stops working and its click history is removed. This cannot be undone.</p>
+  <p id="delete-error" class="error" role="alert" hidden></p>
+  <div class="dialog-actions">
+    <button type="button" data-close>Cancel</button>
+    <button id="delete-confirm" class="danger" type="button">Delete</button>
+  </div>
+</dialog>
+</body>
+</html>

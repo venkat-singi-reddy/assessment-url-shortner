@@ -1,0 +1,12 @@
+{
+  "endToEndMs" : 51768,
+  "fallbacks" : 0,
+  "invalidations" : 6,
+  "meanTimeToRecoverMs" : null,
+  "retries" : 0,
+  "rollbacks" : 0,
+  "stageSuccessRate" : 1.0,
+  "stagesFailed" : 0,
+  "stagesSucceeded" : 20,
+  "waitingForHumanMs" : 3596
+}

@@ -1,0 +1,64 @@
+{
+  "id": "ignore-bots",
+  "kind": "brownfield",
+  "goal": "Count only visits by people: redirect bots as before, but leave them out of the click statistics",
+  "keywords": [["bot", "click"], ["crawler", "click"], ["bot", "analytics"]],
+  "startingPoints": ["RedirectController", "ClickRecorder"],
+  "acceptanceCriteria": [
+    {"text": "Known bots are redirected but not counted", "test": "BotClickTest.redirectsBotsWithoutCountingThem"},
+    {"text": "People are still counted", "test": "BotClickTest.stillCountsPeople"},
+    {"text": "Requests without a User-Agent still work", "test": "RedirectTest.countsVisitsButNotHeadRequests"}
+  ],
+  "assumptions": ["A bot names itself in its User-Agent", "Clicks already stored are not corrected"],
+  "outOfScope": ["Detecting bots that pretend to be browsers"],
+  "design": {
+    "summary": "A new BotDetector looks at the User-Agent. RedirectController asks it before recording a click. Storage and reports do not change.",
+    "apiChanges": ["None. totalClicks no longer includes bots"],
+    "affectedFiles": [],
+    "decisions": [
+      {"decision": "Decide before the click is queued", "because": "Bot traffic then uses no queue space and no storage", "rejected": "Store a bot flag and filter in every report, which needs a migration"},
+      {"decision": "Count a visitor without User-Agent as a person", "because": "Missing data is not evidence of a bot", "rejected": "Dropping such clicks"}
+    ],
+    "risks": [
+      {"risk": "The redirect path is the busiest code and a fault here breaks every link", "mitigation": "The existing redirect tests run against the change"},
+      {"risk": "Click numbers drop on release day", "mitigation": "Call it out in the release notes"}
+    ]
+  },
+  "tasks": [
+    {"id": "bot-filter", "role": "IMPLEMENT", "title": "BotDetector and its use in RedirectController", "dependsOn": [],
+     "drafts": [
+       {"rationale": "Match common bot names in the User-Agent",
+        "newFiles": {"src/main/java/com/assessment/urlshortener/analytics/BotDetector.java": "BotDetector.draft1.java.txt"},
+        "edits": [
+          {"path": "src/main/java/com/assessment/urlshortener/redirect/RedirectController.java",
+           "find": "import com.assessment.urlshortener.analytics.ClickRecorder;\n",
+           "replace": "import com.assessment.urlshortener.analytics.BotDetector;\nimport com.assessment.urlshortener.analytics.ClickRecorder;\n"},
+          {"path": "src/main/java/com/assessment/urlshortener/redirect/RedirectController.java",
+           "find": "    private final ClickRecorder clicks;\n\n    public RedirectController(LinkService links, ClickRecorder clicks) {\n        this.links = links;\n        this.clicks = clicks;\n",
+           "replace": "    private final ClickRecorder clicks;\n    private final BotDetector bots;\n\n    public RedirectController(LinkService links, ClickRecorder clicks, BotDetector bots) {\n        this.links = links;\n        this.clicks = clicks;\n        this.bots = bots;\n"},
+          {"path": "src/main/java/com/assessment/urlshortener/redirect/RedirectController.java",
+           "find": "if (\"GET\".equals(request.getMethod())) {",
+           "replace": "if (\"GET\".equals(request.getMethod()) && !bots.isBot(request.getHeader(HttpHeaders.USER_AGENT))) {"}
+        ]},
+       {"rationale": "The first draft failed on requests without a User-Agent, which the existing redirect tests send. A missing header now counts as a person",
+        "newFiles": {"src/main/java/com/assessment/urlshortener/analytics/BotDetector.java": "BotDetector.java.txt"},
+        "edits": [
+          {"path": "src/main/java/com/assessment/urlshortener/redirect/RedirectController.java",
+           "find": "import com.assessment.urlshortener.analytics.ClickRecorder;\n",
+           "replace": "import com.assessment.urlshortener.analytics.BotDetector;\nimport com.assessment.urlshortener.analytics.ClickRecorder;\n"},
+          {"path": "src/main/java/com/assessment/urlshortener/redirect/RedirectController.java",
+           "find": "    private final ClickRecorder clicks;\n\n    public RedirectController(LinkService links, ClickRecorder clicks) {\n        this.links = links;\n        this.clicks = clicks;\n",
+           "replace": "    private final ClickRecorder clicks;\n    private final BotDetector bots;\n\n    public RedirectController(LinkService links, ClickRecorder clicks, BotDetector bots) {\n        this.links = links;\n        this.clicks = clicks;\n        this.bots = bots;\n"},
+          {"path": "src/main/java/com/assessment/urlshortener/redirect/RedirectController.java",
+           "find": "if (\"GET\".equals(request.getMethod())) {",
+           "replace": "if (\"GET\".equals(request.getMethod()) && !bots.isBot(request.getHeader(HttpHeaders.USER_AGENT))) {"}
+        ]}
+     ]},
+    {"id": "bot-tests", "role": "TEST", "title": "Tests for bot and human visits", "dependsOn": [],
+     "drafts": [{"rationale": "Covers both sides of the rule", "newFiles": {
+       "src/test/java/com/assessment/urlshortener/redirect/BotClickTest.java": "BotClickTest.java.txt"}}]},
+    {"id": "bot-docs", "role": "DOCUMENT", "title": "Release note on changed click numbers", "dependsOn": [],
+     "drafts": [{"rationale": "Readers of the reports will notice the drop", "newFiles": {
+       "docs/click-counting.md": "click-counting.md"}}]}
+  ]
+}
